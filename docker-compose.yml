@@ -10,7 +10,7 @@ services:
     environment:
       - PYTHONUNBUFFERED=1
     volumes:
-      - ./data:/app/data
+      - ./data:/app/data:Z
     stop_grace_period: 15s
     logging:
       driver: json-file

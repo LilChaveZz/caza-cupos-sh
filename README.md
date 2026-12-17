@@ -13,6 +13,7 @@ docker compose up -d --build
 ```
 
 Verifica con `id -u` que el usuario del VPS sea 1000. Ubuntu suele usar `ubuntu` y Oracle Linux `opc`.
+El volumen usa `:Z` para que Podman/Docker con SELinux pueda escribir de forma privada en `data/`.
 
 ## Actualizacion
 
