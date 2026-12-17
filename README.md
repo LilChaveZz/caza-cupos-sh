@@ -37,6 +37,7 @@ con `TELEGRAM_CHAT_ID`; otros chats se ignoran.
 | `/help` | Muestra la ayuda breve. |
 | `/status` | Muestra ciclo, claves, errores y el último chequeo exitoso; también lista NRC conocidos con DIS y marca objetivos o pausas. |
 | `/check` | Ejecuta un ciclo inmediato. Tiene un cooldown de 10 segundos y avisa si ya hay otro ciclo en curso. |
+| `/restart` | Reinicia la tarea de monitoreo y comienza un ciclo nuevo; conserva el estado y no reinicia el proceso del bot ni el contenedor. |
 | `/list` | Muestra las claves vigiladas y los NRC marcados como objetivo. |
 | `/watch <CLAVE>` | Agrega una clave. Ejemplo: `/watch V0726`. Su primera lectura establece la línea base y envía un resumen informativo. |
 | `/watch <NRC>` | Marca como objetivo un NRC ya visto en una clave vigilada. Ejemplo: `/watch 262054`. |
@@ -76,6 +77,13 @@ sudo podman compose down
 
 Los datos se guardan en `data/state.json`; no borres `data/` si quieres conservar las claves y el
 estado observado.
+
+Si el bot completo deja de responder, `/restart` no podrá ejecutarse. Desde la VPS puedes reiniciar
+el contenedor sin borrar el estado:
+
+```bash
+sudo podman compose restart caza-cupos-sh
+```
 
 ## Healthchecks.io
 

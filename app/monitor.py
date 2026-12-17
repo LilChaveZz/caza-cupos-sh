@@ -136,7 +136,7 @@ class Monitor:
                 lines.append(f"{registro.sec}: DIS/CUP {registro.dis}/{registro.cup_total}")
                 nrc_state = EstadoNRC(nrc=registro.nrc, clave=clave, last_dis=registro.dis,
                                       last_seen_ts=self._now_iso())
-                nrc_state.last_alerted_dis = 0
+                nrc_state.last_alerted_dis = registro.dis
                 self.state.nrcs[registro.nrc] = nrc_state
             self.state.baseline_claves.append(clave)
             if not self._clave_paused(clave):
@@ -157,6 +157,7 @@ class Monitor:
             old = self.state.nrcs.get(registro.nrc)
             if old is None:
                 old = EstadoNRC(nrc=registro.nrc, clave=clave)
+            paused = self._pause_active(old) or self._clave_paused(clave)
             old.clave = clave
             old.last_seen_ts = self._now_iso()
             if registro.dis == 0:
@@ -164,13 +165,15 @@ class Monitor:
                 old.last_alerted_dis = 0
             else:
                 old.last_dis = registro.dis
+                if paused:
+                    old.last_alerted_dis = registro.dis
             self.state.nrcs[registro.nrc] = old
 
         for alert in alerts:
             nrc = self.state.nrcs.get(alert.registro.nrc)
             if nrc and self._pause_active(nrc):
                 continue
-            if clave in self.state.pausados_clave:
+            if self._clave_paused(clave):
                 continue
             sent = await self._deliver_pending(alert)
             if sent and nrc:

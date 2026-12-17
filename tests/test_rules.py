@@ -35,3 +35,21 @@ def test_cooldown_suppresses() -> None:
     state = Estado(nrcs={"279088": old}, claves=["V0727"], baseline_claves=["V0727"])
     alerts = decidir_alertas(state, [registro(dis=1)], "V0727", now, cooldown_seconds=120)
     assert alerts == []
+
+
+def test_pause_suppresses_new_nrc_and_expired_pause_does_not() -> None:
+    now = datetime.now(ZoneInfo("UTC"))
+    paused = Estado(
+        claves=["V0727"],
+        baseline_claves=["V0727"],
+        pausados_clave={"V0727": None},
+    )
+    assert decidir_alertas(paused, [registro()], "V0727", now) == []
+
+    resumed = Estado(
+        claves=["V0727"],
+        baseline_claves=["V0727"],
+        pausados_clave={"V0727": (now.replace(year=now.year - 1)).isoformat()},
+    )
+    alerts = decidir_alertas(resumed, [registro()], "V0727", now)
+    assert len(alerts) == 1

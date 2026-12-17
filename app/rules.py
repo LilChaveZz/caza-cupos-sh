@@ -6,22 +6,33 @@ from typing import Iterable, Mapping
 from .models import Alerta, Estado, EstadoNRC, Registro
 
 
+def _until_active(until_value: str | None, now: datetime) -> bool:
+    if until_value is None:
+        return True
+    try:
+        until = datetime.fromisoformat(until_value)
+        if until.tzinfo is None and now.tzinfo is not None:
+            until = until.replace(tzinfo=now.tzinfo)
+        elif until.tzinfo is not None and now.tzinfo is not None:
+            until = until.astimezone(now.tzinfo)
+        return until > now
+    except (TypeError, ValueError):
+        return False
+
+
 def _pause_active(nrc_state: EstadoNRC | None, clave: str, state: Estado | None, now: datetime) -> bool:
     if nrc_state and nrc_state.pause_indefinite:
         return True
-    if nrc_state and nrc_state.pause_until:
-        try:
-            until = datetime.fromisoformat(nrc_state.pause_until)
-            if now.tzinfo is not None:
-                until = until.astimezone(now.tzinfo)
-            if until > now:
-                return True
-        except (TypeError, ValueError):
-            pass
+    if nrc_state and nrc_state.pause_until and _until_active(nrc_state.pause_until, now):
+        return True
     if state:
-        if clave in state.pausados_clave:
+        if clave in state.pausados_clave and _until_active(state.pausados_clave[clave], now):
             return True
-        if nrc_state and nrc_state.nrc in state.pausados_nrc:
+        if (
+            nrc_state
+            and nrc_state.nrc in state.pausados_nrc
+            and _until_active(state.pausados_nrc[nrc_state.nrc], now)
+        ):
             return True
     return False
 
@@ -60,9 +71,7 @@ def decidir_alertas(
     alertas: list[Alerta] = []
     for registro in lectura:
         old = previous.get(registro.nrc)
-        if old is not None and _pause_active(old, clave or registro.clave, state, now):
-            continue
-        if old is not None and clave and clave in getattr(state, "pausados_clave", {}):
+        if _pause_active(old, clave or registro.clave, state, now):
             continue
 
         if baseline is False:

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -11,6 +13,21 @@ from .models import Estado
 from .monitor import Monitor
 from .notify import NotificationService
 from .state import save_state
+
+LOGGER = logging.getLogger(__name__)
+
+
+async def _stop_monitor_task(task: asyncio.Task[None] | None) -> None:
+    if task is None:
+        return
+    if not task.done():
+        task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    except Exception:
+        LOGGER.exception("La tarea del monitor termino con un error durante el reinicio")
 
 
 def _parse_hours(text: str) -> float | None:
@@ -36,10 +53,11 @@ def build_bot(
         .build()
     )
     chat_filter = filters.Chat(chat_id=config.telegram_chat_id)
+    restart_lock = asyncio.Lock()
 
     async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.effective_message.reply_text(
-            "SIIAU Sniper activo.\n/help | /status | /check | /watch | /unwatch | "
+            "SIIAU Sniper activo.\n/help | /status | /check | /restart | /watch | /unwatch | "
             "/list | /pausa | /reanudar | /test"
         )
 
@@ -75,6 +93,20 @@ def build_bot(
             await update.effective_message.reply_text(result)
         except RuntimeError as exc:
             await update.effective_message.reply_text(str(exc))
+
+    async def restart_monitor(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        async with restart_lock:
+            task = context.application.bot_data.get("monitor_task")
+            if task is not None and not isinstance(task, asyncio.Task):
+                raise TypeError("El handle de la tarea del monitor no es valido")
+            await _stop_monitor_task(task)
+            save_state(state_path, state)
+            context.application.bot_data["monitor_task"] = _start_monitor_task(
+                config, state, monitor, state_path
+            )
+        await update.effective_message.reply_text(
+            "Monitor reiniciado. El estado se conserva y comenzara un ciclo nuevo."
+        )
 
     async def watch(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if not context.args:
@@ -183,7 +215,7 @@ def build_bot(
 
     handlers = [
         ("start", start), ("help", help_command), ("status", status),
-        ("check", check), ("watch", watch), ("unwatch", unwatch),
+        ("check", check), ("restart", restart_monitor), ("watch", watch), ("unwatch", unwatch),
         ("list", list_command), ("pausa", pausa), ("ok", pausa),
         ("reanudar", reanudar), ("test", test_alert),
     ]
@@ -205,20 +237,9 @@ def post_init(
             await notifier.send_message(
                 f"Estado corrupto detectado y renombrado: {corrupt}. Se inicio con estado limpio.",
             )
-        monitor_task: asyncio.Task[None] | None = None
-
-        async def loop() -> None:
-            while True:
-                try:
-                    await monitor.run_cycle()
-                except Exception as exc:
-                    monitor._record_error(f"Ciclo fallido: {exc}")
-                    save_state(state_path, state)
-                await asyncio.sleep(config.poll_interval_seconds)
-
-        import asyncio
-        monitor_task = asyncio.create_task(loop())
-        app.bot_data["monitor_task"] = monitor_task
+        app.bot_data["monitor_task"] = _start_monitor_task(
+            config, state, monitor, state_path
+        )
 
     return initialize
 
@@ -236,5 +257,22 @@ def post_shutdown(state: Estado, monitor: Monitor, state_path: Path):
         if client:
             await client.aclose()
 
-    import asyncio
     return shutdown
+
+
+def _start_monitor_task(
+    config: Config,
+    state: Estado,
+    monitor: Monitor,
+    state_path: Path,
+) -> asyncio.Task[None]:
+    async def loop() -> None:
+        while True:
+            try:
+                await monitor.run_cycle()
+            except Exception as exc:
+                monitor._record_error(f"Ciclo fallido: {exc}")
+                save_state(state_path, state)
+            await asyncio.sleep(config.poll_interval_seconds)
+
+    return asyncio.create_task(loop())
