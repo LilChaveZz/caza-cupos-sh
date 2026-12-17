@@ -1,0 +1,19 @@
+services:
+  siiau-sniper:
+    build:
+      context: .
+    restart: unless-stopped
+    init: true
+    user: "1000:1000"
+    env_file:
+      - .env
+    environment:
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./data:/app/data
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

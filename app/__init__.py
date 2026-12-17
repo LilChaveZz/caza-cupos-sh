@@ -1,0 +1,1 @@
+"""SIIAU availability monitor."""
