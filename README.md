@@ -1,4 +1,4 @@
-# siiau-sniper
+# caza-cupos-sh
 
 Monitor headless de la oferta SIIAU para CUCEI con avisos por Telegram y ntfy.
 
